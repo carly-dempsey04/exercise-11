@@ -1,0 +1,107 @@
+---
+title: "dataanalytics_assignment11"
+format: html
+editor: visual
+---
+
+# Assignment 11 - Practice Model Selection
+
+## Preliminaries
+
+```{r}
+install.packages("naniar")
+
+library(tidyverse)
+library(skimr)
+library(naniar)
+
+d <- read_tsv("https://raw.githubusercontent.com/difiore/ada-datasets/main/Mammal_lifehistories_v2.txt")
+
+
+skim(d)
+head(d)
+```
+
+## Step 1
+
+```{r}
+#Replacing all values of -999 with NA
+replace_with_na_all(d, condition = ~.x == -999)
+```
+
+## Step 2
+
+```{r}
+#Drop the variables litter size and refs
+
+
+#Rename the variable max. life(mo) to maxlife(mo)
+
+
+
+#Rename the variable wean mass(g) to weanmass(g)
+
+
+
+```
+
+## Step 3
+
+```{r}
+#Log transform all of the other numeric variables
+mutate(across(where(), .funs))
+
+
+```
+
+## Step 4
+
+```{r}
+#Regress the age [gestation(mo), weaning(mo), AFR(mo) (i.e., age at first reproduction), and maxlife(mo) (i.e., maximum lifespan)] and mass [newborn(g) and weanmass(g)] variables on overall body mass(g)
+
+
+
+#Add the residuals to the dataframe as new variables [relGest, relWean, relAFR, relLife, relNewbornMass, and relWeaningMass].
+```
+
+## Step 5
+
+```{r}
+#Plot residuals of max lifespan (relLife) in relation to Order 
+
+
+#Which mammalian orders have the highest residual lifespan?
+
+
+
+
+#Plot residuals of newborn mass (relNewbornMass) in relation to Order
+
+
+#Which mammalian orders have the have highest residual newborn mass?
+
+
+
+#Plot residuals of weaning mass (relWeaningMass) in relation to Order
+
+
+#Which mammalian orders have the have highest residual weaning mass?
+```
+
+## Step 6
+
+```{r}
+#Run models and a model selection process to evaluate what (now log transformed) variables best predict each of the two response variables, maxlife(mo) and AFR(mo), from the set of the following predictors: gestation(mo), newborn(g), weaning(mo), weanmass(g), litters/year, and overall body mass(g)
+
+
+
+#For each of the two response variables, indicate what is the best model overall based on AICc and how many models have a delta AICc of 4 or less?
+
+
+
+#What variables, if any, appear in all of this set of “top” models?
+
+
+
+#Calculate and plot the model-averaged coefficients and their CIs across this set of top models.
+```
