@@ -14,10 +14,14 @@ install.packages("naniar")
 library(tidyverse)
 library(skimr)
 library(naniar)
-
+library(dplyr)
+library(ggplot2)
+library(jtools)
+library(emmeans)
+library(sjPlot)
 d <- read_tsv("https://raw.githubusercontent.com/difiore/ada-datasets/main/Mammal_lifehistories_v2.txt")
 
-
+#Exploratory Analysis
 skim(d)
 head(d)
 ```
@@ -33,59 +37,86 @@ replace_with_na_all(d, condition = ~.x == -999)
 
 ```{r}
 #Drop the variables litter size and refs
-
-
-#Rename the variable max. life(mo) to maxlife(mo)
-
-
-
-#Rename the variable wean mass(g) to weanmass(g)
-
-
-
+d1 <- d %>%
+  select(order, family, Genus, species, `mass(g)`, `gestation(mo)`, `newborn(g)`, `weaning(mo)`, `wean mass(g)`, `AFR(mo)`, `max. life(mo)`, `litters/year`) %>%
+  rename(`maxlife(mo)` = `max. life(mo)`) %>% #Rename the variable max. life(mo) to maxlife(mo)
+  rename(`weanmass(g)` = `wean mass(g)`) #Rename the variable wean mass(g) to weanmass(g)
 ```
 
 ## Step 3
 
 ```{r}
 #Log transform all of the other numeric variables
-mutate(across(where(), .funs))
-
-
+d2 <- d1 %>%
+  mutate(across(where(is.numeric), log))
 ```
 
 ## Step 4
 
 ```{r}
-#Regress the age [gestation(mo), weaning(mo), AFR(mo) (i.e., age at first reproduction), and maxlife(mo) (i.e., maximum lifespan)] and mass [newborn(g) and weanmass(g)] variables on overall body mass(g)
-
-
+#Regress the age and mass variables on overall body mass(g)
+relGest <- lm(`gestation(mo)` ~ `mass(g)`, data = d2, na.action=na.exclude)
+relWean <- lm(`weaning(mo)` ~ `mass(g)`, data = d2, na.action=na.exclude)
+relAFR <- lm(`AFR(mo)` ~ `mass(g)`, data = d2, na.action=na.exclude)
+relLife <- lm(`maxlife(mo)` ~ `mass(g)`, data = d2, na.action=na.exclude)
+relNewbornMass <- lm(`newborn(g)` ~ `mass(g)`, data = d2, na.action=na.exclude)
+relWeaningMass <- lm(`weanmass(g)` ~ `mass(g)`, data = d2, na.action=na.exclude)
 
 #Add the residuals to the dataframe as new variables [relGest, relWean, relAFR, relLife, relNewbornMass, and relWeaningMass].
+d3 <- d2 %>%
+  mutate(relGest = resid(relGest),
+         relWean = resid(relWean),
+         relAFR = resid(relAFR),
+         relLife = resid(relLife),
+         relNewbornMass = resid(relNewbornMass),
+         relWeaningMass = resid(relWeaningMass))
+
 ```
 
 ## Step 5
 
 ```{r}
 #Plot residuals of max lifespan (relLife) in relation to Order 
-
+ggplot(d3, aes(x = order, y = relLife)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.15, alpha = 0.5) +
+  labs(
+    x = "Order",
+    y = "Residual Maximum Lifespan",
+    title = "Residual Maximum Lifespan by Order") +
+    theme(
+    axis.text.x = element_text(angle = 45, hjust = 1))
 
 #Which mammalian orders have the highest residual lifespan?
-
-
-
+##Order Primate has the highest residual lifespan.
 
 #Plot residuals of newborn mass (relNewbornMass) in relation to Order
-
+ggplot(d3, aes(x = order, y = relNewbornMass)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.15, alpha = 0.5) +
+  labs(
+    x = "Order",
+    y = "Residual Newborn Mass",
+    title = "Residual Newborn Mass by Order") +
+    theme(
+    axis.text.x = element_text(angle = 45, hjust = 1))
 
 #Which mammalian orders have the have highest residual newborn mass?
-
-
+##Order Macroscelidea has the highest residual newborn mass. 
 
 #Plot residuals of weaning mass (relWeaningMass) in relation to Order
-
+ggplot(d3, aes(x = order, y = relWeaningMass)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.15, alpha = 0.5) +
+  labs(
+    x = "Order",
+    y = "Residual Weaning Mass",
+    title = "Residual Weaning Mass by Order") +
+    theme(
+    axis.text.x = element_text(angle = 45, hjust = 1))
 
 #Which mammalian orders have the have highest residual weaning mass?
+##Order Perissodactyla has the highest residual weaning mass.
 ```
 
 ## Step 6
@@ -93,15 +124,85 @@ mutate(across(where(), .funs))
 ```{r}
 #Run models and a model selection process to evaluate what (now log transformed) variables best predict each of the two response variables, maxlife(mo) and AFR(mo), from the set of the following predictors: gestation(mo), newborn(g), weaning(mo), weanmass(g), litters/year, and overall body mass(g)
 
+#Removing NA variables
+d4 <- d3 %>%
+  drop_na()
 
 
-#For each of the two response variables, indicate what is the best model overall based on AICc and how many models have a delta AICc of 4 or less?
+#Running a backward model selection approach for maxlife(mo) as a response variable
+maxlife_full <- lm(data = d4, `maxlife(mo)` ~ `gestation(mo)` + `newborn(g)` + `weaning(mo)` + `weanmass(g)` + `litters/year` + `mass(g)`)
+drop1(maxlife_full, test = "F")
+#deleting the variable that has lowest F stat (weanmass(g))
+
+#Running the model again
+maxlife_5 <- update(maxlife_full, formula = .~. - `weanmass(g)`)
+drop1(maxlife_5, test = "F")
+#deleting the variable that has the lowest F stat (newborn(g))
+
+#Running the model again
+maxlife_4 <- update(maxlife_5, formula = .~. - `newborn(g)`)
+drop1(maxlife_4, test = "F")
+#deleting the variable that has the lowest F stat (weaning(mo))
+
+#Running the model again
+maxlife_3 <- update(maxlife_4, formula = .~. - `weaning(mo)`)
+drop1(maxlife_3, test = "F")
+#deleting the variable that has the lowest F stat (mass(g))
+
+#Running the model again
+maxlife_2 <- update(maxlife_3, formula = .~. - `mass(g)`)
+drop1(maxlife_2, test = "F")
+#deleting the variable with the lowest F stat (litters/year)
+
+#The best model overall would be maxlife as a response to gestation period
 
 
 
-#What variables, if any, appear in all of this set of “top” models?
+#Running a backward model selection approach for AFR as a response variable
+AFR_full <- lm(data = d4, `AFR(mo)` ~ `gestation(mo)` + `newborn(g)` + `weaning(mo)` + `weanmass(g)` + `litters/year` + `mass(g)`)
+drop1(AFR_full, test = "F")
+#deleting the variable that has lowest F stat (newborn(g))
 
+#Running the model again
+AFR_5 <- update(AFR_full, formula = .~. - `newborn(g)`)
+drop1(AFR_5, test = "F")
+#deleting the variable that has the lowest F stat (weanmass(g))
+
+#Running the model again
+AFR_4 <- update(AFR_5, formula = .~. - `weanmass(g)`)
+drop1(AFR_4, test = "F")
+#deleting the variable that has the lowest F stat (mass(g))
+
+#Running the model again
+AFR_3 <- update(AFR_4, formula = .~. - `mass(g)`)
+drop1(AFR_3, test = "F")
+#deleting the variable that has the lowest F stat (mass(g))
+
+#Running the model again
+AFR_2 <- update(AFR_3, formula = .~. - `weaning(mo)`)
+drop1(AFR_2, test = "F")
+#deleting the variable with the lowest F stat (gestation(mo))
+
+#The best model overall would be AFR as a response to litters/year
 
 
 #Calculate and plot the model-averaged coefficients and their CIs across this set of top models.
+library(MuMIn)
+
+
+#Calculating and plotting the maxlife model using MuMIn package
+m_full_maxlife <- lm(data = d4, `maxlife(mo)` ~ `gestation(mo)` + `newborn(g)` + `weaning(mo)` + `weanmass(g)` + `litters/year` + `mass(g)`, na.action = na.fail) 
+mods <- dredge(m_full_maxlife)
+mods.avg <- summary(model.avg(mods, subset = delta <= 4, fit = TRUE))
+mods.avg$msTable
+confint(mods.avg)
+plot(mods.avg, full = TRUE)
+
+#Calculating and plotting the AFR model using MuMIn package
+m_full_AFR <- lm(data = d4, `AFR(mo)` ~ `gestation(mo)` + `newborn(g)` + `weaning(mo)` + `weanmass(g)` + `litters/year` + `mass(g)`, na.action = na.fail) 
+mods <- dredge(m_full_AFR)
+mods.avg <- summary(model.avg(mods, subset = delta <= 4, fit = TRUE))
+mods.avg$msTable
+confint(mods.avg)
+plot(mods.avg, full = TRUE)
 ```
